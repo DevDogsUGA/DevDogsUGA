@@ -98,13 +98,16 @@ describe("rollback route gate", () => {
       false,
     );
   });
-  it("leaves the overview to its gated page; profile and connected accounts remain visible", async () => {
+  it("sends a signed-out overview visit to sign-in; profile and connected accounts remain visible", async () => {
     const response = await middleware(
       new NextRequest("https://devdogs.uga.edu/dashboard"),
     );
     // An anonymous /dashboard must reach the sign-in gate directly: `workers.json`
     // smoke-tests that. `dashboard/page.tsx` redirects members to their profile.
-    expect(response.headers.get("location")).toBeNull();
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "https://devdogs.uga.edu/auth?callbackPath=%2Fdashboard",
+    );
     expect(isHiddenRoute("/dashboard/accounts")).toBe(false);
     expect(isHiddenRoute("/dashboard/profile")).toBe(false);
   });

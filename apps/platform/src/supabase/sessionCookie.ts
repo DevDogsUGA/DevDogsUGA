@@ -1,3 +1,5 @@
+import type { NextRequest } from "next/server";
+
 /**
  * Whether a cookie is a Supabase session cookie.
  *
@@ -22,4 +24,13 @@ export function isSessionCookieName(name: string): boolean {
     name.includes("auth-token") &&
     !name.endsWith("-code-verifier")
   );
+}
+
+/**
+ * Whether the request carries a Supabase session at all. A signed-out visitor
+ * who merely reached the sign-in redirect carries a PKCE verifier cookie,
+ * which doesn't count; see `isSessionCookieName`.
+ */
+export function hasSessionCookie(request: Pick<NextRequest, "cookies">) {
+  return request.cookies.getAll().some(({ name }) => isSessionCookieName(name));
 }

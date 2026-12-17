@@ -3,16 +3,7 @@ import type { Database } from "@devdogsuga/supabase";
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "~/env";
 import { APP_SCHEMA } from "./schema";
-import { isSessionCookieName } from "./sessionCookie";
-
-/**
- * Whether the request carries a Supabase session at all. A signed-out visitor
- * who merely reached the sign-in redirect carries a PKCE verifier cookie,
- * which doesn't count; see `isSessionCookieName`.
- */
-function hasSessionCookie(request: NextRequest): boolean {
-  return request.cookies.getAll().some(({ name }) => isSessionCookieName(name));
-}
+import { hasSessionCookie } from "./sessionCookie";
 
 /**
  * Refreshes the Supabase session on every request that carries one.
