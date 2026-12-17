@@ -20,8 +20,10 @@ import { sh } from "./test-repo.js";
  * workshop repos. Each range is replayed in a temp clone (never the source
  * repo) three ways: with their working tree exactly at the base, and with a
  * local edit at the end / start of every file the range modifies. A variant
- * whose `git merge` conflicts has no git answer to compare and is skipped;
- * the pristine one can never conflict.
+ * whose `git merge` conflicts has no git answer to compare and is skipped.
+ * Even pristine ranges can conflict. Step numbers order the lessons, but
+ * tags across workshops need not form an ancestor chain. A pristine merge
+ * must succeed when the base is an ancestor of the target.
  *
  * Sources default to the slides app's workshop submodules; override with
  * WORKSHOPS_WEB_REPO / WORKSHOPS_MOBILE_REPO. Skips when a repo, its steps
@@ -184,7 +186,16 @@ async function checkRange(
         `refs/tags/${target.tag}`,
       );
       expected = indexMap(dir);
-    } catch {
+    } catch (error) {
+      const context = `${variant} range ${base.tag} to ${target.tag}. ${String(error)}`;
+      // Only a real index conflict lacks a git answer. Other failures fail.
+      expect(sh(dir, "ls-files", "-u"), context).not.toBe("");
+      if (variant === "pristine") {
+        expect(
+          sh(dir, "merge-base", ours, `refs/tags/${target.tag}`).trim(),
+          context,
+        ).not.toBe(base.commit);
+      }
       sh(dir, "merge", "--abort");
       tally[variant].conflicted++;
       continue;
@@ -252,8 +263,9 @@ for (const repo of REPOS) {
         }
         console.info(`${repo.name}: ${pairs} ranges`, JSON.stringify(tally));
         expect(pairs).toBe((line.length * (line.length - 1)) / 2);
-        // Their tree at the base can't conflict, so every pair was compared.
-        expect(tally.pristine).toEqual({ compared: pairs, conflicted: 0 });
+        // Every pristine range was compared or had a verified git conflict.
+        expect(tally.pristine.compared + tally.pristine.conflicted).toBe(pairs);
+        expect(tally.pristine.compared).toBeGreaterThan(0);
       });
     },
   );

@@ -71,11 +71,34 @@ interface Hunk {
 }
 
 function hunksOf(base: string[], side: string[], name: Hunk["side"]): Hunk[] {
-  return diffIndices(base, side).map((d) => ({
+  // Keep unchanged ends outside the diff. Repeated lines inside a deletion
+  // can otherwise match the file's closing lines and move the deletion to
+  // the end, where accepting it would also discard an appended local edit.
+  let start = 0;
+  while (
+    start < base.length &&
+    start < side.length &&
+    base[start] === side[start]
+  )
+    start++;
+  let baseEnd = base.length;
+  let sideEnd = side.length;
+  while (
+    baseEnd > start &&
+    sideEnd > start &&
+    base[baseEnd - 1] === side[sideEnd - 1]
+  ) {
+    baseEnd--;
+    sideEnd--;
+  }
+  return diffIndices(
+    base.slice(start, baseEnd),
+    side.slice(start, sideEnd),
+  ).map((d) => ({
     side: name,
-    start: d.buffer1[0],
+    start: start + d.buffer1[0],
     length: d.buffer1[1],
-    sideStart: d.buffer2[0],
+    sideStart: start + d.buffer2[0],
     sideLength: d.buffer2[1],
   }));
 }
