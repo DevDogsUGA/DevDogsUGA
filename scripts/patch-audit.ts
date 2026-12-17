@@ -11,8 +11,8 @@
  *      list the same keys, every patch file exists and matches the path pnpm
  *      is given, and every entry says why / upstream / releasedIn.
  *   2. Upstream status: each URL is looked up on the GitHub REST API (a PR is
- *      resolved when merged, an issue when closed). `anyOf` decides whether one
- *      resolved URL or all of them are needed.
+ *      resolved when merged, an issue when closed as completed). `anyOf`
+ *      decides whether one resolved URL or all of them are needed.
  *   3. Release check: once resolved, npm is asked whether `releasedIn` has a
  *      version published after the resolution date that is newer than the one
  *      this repo has installed (read from pnpm-lock.yaml). If so the patch is
@@ -189,6 +189,7 @@ export async function fetchUpstreamStatus(
       merged?: boolean;
       merged_at?: string | null;
       closed_at?: string | null;
+      state_reason?: string | null;
     };
     if (ref.kind === "pr") {
       if (body.merged_at)
@@ -200,12 +201,26 @@ export async function fetchUpstreamStatus(
         state: body.state === "closed" ? "closed without merge" : "open",
       };
     }
-    if (body.state === "closed")
+    if (body.state === "closed" && body.state_reason === "completed")
       return {
         url,
         resolved: true,
         date: body.closed_at ?? null,
         state: "closed",
+      };
+    // Older closures can omit the reason. Keep them unresolved because closure
+    // alone does not establish that an upstream fix exists.
+    if (body.state === "closed")
+      return {
+        url,
+        resolved: false,
+        date: null,
+        state:
+          body.state_reason === "duplicate"
+            ? "closed as duplicate"
+            : body.state_reason === "not_planned"
+              ? "closed as not planned"
+              : "closed with unknown reason",
       };
     return { url, resolved: false, date: null, state: "open" };
   } catch (error) {
