@@ -274,7 +274,11 @@ describe("auditPatch", () => {
   it("honours anyOf across a PR and an issue", async () => {
     const routes = {
       "/pulls/1": { state: "open", merged_at: null },
-      "/issues/2": { state: "closed", closed_at: "2026-06-01T00:00:00Z" },
+      "/issues/2": {
+        state: "closed",
+        state_reason: "completed",
+        closed_at: "2026-06-01T00:00:00Z",
+      },
       "registry.npmjs.org/pkg": {
         time: {
           "1.0.0": "2026-01-01T00:00:00Z",
@@ -297,6 +301,55 @@ describe("auditPatch", () => {
     });
     assert.equal(any.state, "removable");
   });
+
+  for (const [reason, state] of [
+    ["completed", "closed"],
+    ["duplicate", "closed as duplicate"],
+    ["not_planned", "closed as not planned"],
+    [null, "closed with unknown reason"],
+  ] as const) {
+    it(`requires a completed closure for anyOf removal when state_reason is ${reason}`, async () => {
+      const date = "2026-06-01T00:00:00Z";
+      const issue = "https://github.com/o/r/issues/2";
+      const { fetch, calls } = mockFetch({
+        "/pulls/1": { state: "open", merged_at: null },
+        "/issues/2": {
+          state: "closed",
+          state_reason: reason,
+          closed_at: date,
+        },
+        "registry.npmjs.org/pkg": {
+          time: {
+            "1.0.0": "2026-01-01T00:00:00Z",
+            "1.0.1": "2026-06-02T00:00:00Z",
+          },
+        },
+      });
+      const report = await auditPatch(
+        "k",
+        entry({
+          upstream: ["https://github.com/o/r/pull/1", issue],
+          anyOf: true,
+        }),
+        { fetch, lockfile },
+      );
+      const completed = reason === "completed";
+      assert.deepEqual(report.upstream[1], {
+        url: issue,
+        resolved: completed,
+        date: completed ? date : null,
+        state,
+      });
+      assert.equal(report.state, completed ? "removable" : "pending");
+      assert.equal(report.resolvedAt, completed ? date : null);
+      assert.equal(report.fixVersion, completed ? "1.0.1" : null);
+      assert.equal(report.action !== null, completed);
+      assert.equal(
+        calls.some((url) => url.includes("npmjs")),
+        completed,
+      );
+    });
+  }
 
   it("treats a closed-unmerged PR as unresolved", async () => {
     const { fetch } = mockFetch({
