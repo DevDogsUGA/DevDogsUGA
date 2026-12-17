@@ -49,9 +49,9 @@ Full docs: [devdogsuga.org/docs](https://devdogsuga.org/docs)
 - **Build env.** `DEPLOY_ENV=development pnpm -F platform build` against the
   local stack; `pnpm -F platform test:db`
   need that stack running.
-- **Patches.** `patches/` and `patchedDependencies` hold the vinext and React
-  patches both Next apps build with. Because they are keyed to exact versions,
-  `apps/platform` pins `react` and `react-dom` to 19.3.0. `pnpm check:patches`
+- **Patches.** `patches/` and `patchedDependencies` hold the React patches the
+  platform builds with. Because they are keyed to exact versions,
+  `apps/platform` pins `react` and `react-dom` to 19.3.1. `pnpm check:patches`
   audits each patch against its upstream fix and says which ones can be removed;
   `pnpm test:patches` runs that script's tests. Both run on Node's built-in
   TypeScript support, with no install.
