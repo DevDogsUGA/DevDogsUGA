@@ -3,8 +3,8 @@ name: Workshops extension
 # The DevDogs Workshops VS Code extension (apps/workshops-vscode): builds the
 # .vsix and runs the real-VS-Code smoke test. Its typecheck and vitest suite
 # already run in ci.yaml (`pnpm -r run typecheck` / `test`, on every PR
-# including forks), so they are not repeated here. `tag-steps --check` runs in
-# slides.yaml.
+# including forks). The merge-equivalence cases need private submodules and
+# run here because ci.yaml skips them. `tag-steps --check` runs in slides.yaml.
 #
 # Separate from ci.yaml, beside slides.yaml, because the smoke test clones the
 # private web workshop repo (the apps/slides/workshops/web submodule and its
@@ -52,9 +52,12 @@ jobs:
       # local and CI builds report nothing).
       - name: Package the extension
         run: pnpm --filter workshops run package
-      # The smoke test clones the web workshop repo with its step tags.
       - name: Fetch the workshop step tags
-        run: git -C apps/slides/workshops/web fetch --tags --force origin
+        run: |
+          git -C apps/slides/workshops/web fetch --tags --force origin
+          git -C apps/slides/workshops/mobile fetch --tags --force origin
+      - name: Compare accepted changes with git merge
+        run: pnpm --filter workshops test src/core/merge-equivalence.test.ts
       # VS Code's runtime libraries; xvfb gives it a display.
       - name: Install Electron's runtime libraries
         run: >-

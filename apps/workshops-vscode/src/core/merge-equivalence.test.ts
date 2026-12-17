@@ -20,8 +20,9 @@ import { sh } from "./test-repo.js";
  * workshop repos. Each range is replayed in a temp clone (never the source
  * repo) three ways: with their working tree exactly at the base, and with a
  * local edit at the end / start of every file the range modifies. A variant
- * whose `git merge` conflicts has no git answer to compare and is skipped;
- * the pristine one can never conflict.
+ * with local edits whose `git merge` conflicts has no git answer to compare
+ * and is skipped. Pristine ranges must merge without conflict, apart from
+ * the explicit workshop repo drift tracked below.
  *
  * Sources default to the slides app's workshop submodules; override with
  * WORKSHOPS_WEB_REPO / WORKSHOPS_MOBILE_REPO. Skips when a repo, its steps
@@ -47,6 +48,37 @@ const REPOS = [
   },
 ];
 const WORKSHOP = "02-supabase";
+
+// Known workshop repo drift tracked in Linear PLAT-101:
+// https://linear.app/devdogsuga/issue/PLAT-101
+// These ranges conflict at the pins web 8f26e3ad and mobile df569b9c.
+// Remove each range when the workshop repos are fixed.
+const KNOWN_PRISTINE_CONFLICTS: ReadonlySet<string> = new Set([
+  "web: 01-nextjs-intro/04-components → 02-supabase/00-start",
+  "web: 01-nextjs-intro/04-components → 02-supabase/01-read",
+  "web: 01-nextjs-intro/04-components → 02-supabase/02-sign-in",
+  "web: 01-nextjs-intro/04-components → 02-supabase/03-insert-naive",
+  "web: 01-nextjs-intro/04-components → 02-supabase/04-profiles",
+  "web: 01-nextjs-intro/04-components → 02-supabase/05-delete",
+  "web: 01-nextjs-intro/05-interactivity → 02-supabase/00-start",
+  "web: 01-nextjs-intro/05-interactivity → 02-supabase/01-read",
+  "web: 01-nextjs-intro/05-interactivity → 02-supabase/02-sign-in",
+  "web: 01-nextjs-intro/05-interactivity → 02-supabase/03-insert-naive",
+  "web: 01-nextjs-intro/05-interactivity → 02-supabase/04-profiles",
+  "web: 01-nextjs-intro/05-interactivity → 02-supabase/05-delete",
+  "mobile: 01-flutter-intro/01-widgets → 02-supabase/00-start",
+  "mobile: 01-flutter-intro/01-widgets → 02-supabase/01-read",
+  "mobile: 01-flutter-intro/01-widgets → 02-supabase/02-sign-in",
+  "mobile: 01-flutter-intro/01-widgets → 02-supabase/03-insert-naive",
+  "mobile: 01-flutter-intro/01-widgets → 02-supabase/04-profiles",
+  "mobile: 01-flutter-intro/01-widgets → 02-supabase/05-delete",
+  "mobile: 01-flutter-intro/02-navigation → 02-supabase/00-start",
+  "mobile: 01-flutter-intro/02-navigation → 02-supabase/01-read",
+  "mobile: 01-flutter-intro/02-navigation → 02-supabase/02-sign-in",
+  "mobile: 01-flutter-intro/02-navigation → 02-supabase/03-insert-naive",
+  "mobile: 01-flutter-intro/02-navigation → 02-supabase/04-profiles",
+  "mobile: 01-flutter-intro/02-navigation → 02-supabase/05-delete",
+]);
 
 const tmpDirs: string[] = [];
 afterAll(() => {
@@ -138,12 +170,15 @@ interface Tally {
 
 async function checkRange(
   dir: string,
+  repoName: string,
   line: Step[],
   base: Step,
   target: Step,
   tally: Record<Variant, Tally>,
 ) {
   const plan = await planReview(dir, line, base, target);
+  const range = `${repoName}: ${base.tag} → ${target.tag}`;
+  const knownConflict = KNOWN_PRISTINE_CONFLICTS.has(range);
 
   for (const variant of ["pristine", "append", "prepend"] as const) {
     // Their branch: the base tag's commit plus, for the edit variants, one
@@ -184,10 +219,26 @@ async function checkRange(
         `refs/tags/${target.tag}`,
       );
       expected = indexMap(dir);
-    } catch {
+    } catch (error) {
+      const context = `${variant} range ${base.tag} to ${target.tag}. ${String(error)}`;
+      // Only a real index conflict lacks a git answer. Other failures fail.
+      expect(sh(dir, "ls-files", "-u"), context).not.toBe("");
+      if (variant === "pristine") {
+        expect(
+          knownConflict,
+          `Pristine ranges must merge without conflict. Unlisted range ${range}. ${context}`,
+        ).toBe(true);
+      }
       sh(dir, "merge", "--abort");
       tally[variant].conflicted++;
       continue;
+    }
+
+    if (variant === "pristine") {
+      expect(
+        knownConflict,
+        `Remove ${range} from KNOWN_PRISTINE_CONFLICTS. It now merges without conflict.`,
+      ).toBe(false);
     }
 
     // Our answer: accept everything, applied to the same working tree.
@@ -246,14 +297,20 @@ for (const repo of REPOS) {
         let pairs = 0;
         for (let b = 0; b < line.length; b++) {
           for (let t = b + 1; t < line.length; t++) {
-            await checkRange(dir!, line, line[b]!, line[t]!, tally);
+            await checkRange(dir!, repo.name, line, line[b]!, line[t]!, tally);
             pairs++;
           }
         }
         console.info(`${repo.name}: ${pairs} ranges`, JSON.stringify(tally));
         expect(pairs).toBe((line.length * (line.length - 1)) / 2);
-        // Their tree at the base can't conflict, so every pair was compared.
-        expect(tally.pristine).toEqual({ compared: pairs, conflicted: 0 });
+        // Every pristine range must merge, except the listed repo drift.
+        const knownConflicts = [...KNOWN_PRISTINE_CONFLICTS].filter((range) =>
+          range.startsWith(`${repo.name}: `),
+        ).length;
+        expect(tally.pristine).toEqual({
+          compared: pairs - knownConflicts,
+          conflicted: knownConflicts,
+        });
       });
     },
   );

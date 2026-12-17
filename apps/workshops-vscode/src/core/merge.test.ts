@@ -132,6 +132,18 @@ describe("mergeFile", () => {
     expect(m.changes[0]!.theirs).toEqual(L("a", "B").split(/(?<=\n)/));
   });
 
+  it("preserves an appended edit after deleting a block with repeated closing lines", () => {
+    const base = L("first", "}", "second", "}");
+    const ours = `${base}\n// local edit\n`;
+    const theirs = L("changed", "}");
+    const m = mergeFile({ base, ours, theirs });
+    expect(acceptAll(m).text).toBe(`${theirs}\n// local edit\n`);
+    expect(rejectAll(m).text).toBe(ours);
+    expect(m.changes).toMatchObject([
+      { base: ["first\n", "}\n", "second\n"], oursStart: 0, acceptedStart: 0 },
+    ]);
+  });
+
   it("preserves CRLF and a missing final newline", () => {
     const m = mergeFile({
       base: "a\r\nb",
