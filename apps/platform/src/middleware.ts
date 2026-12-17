@@ -2,7 +2,9 @@ import { isHiddenRoute } from "~/config/hiddenRoutes";
 import { NextResponse, type NextRequest } from "next/server";
 import { applySecurityHeaders } from "@devdogsuga/sdk/headers";
 import { platformSecurityHeaders } from "~/lib/securityHeaders";
+import { isDashboardApiRoute } from "~/config/dashboardApiRoutes";
 import { updateSession } from "~/supabase/proxy";
+import { hasSessionCookie } from "~/supabase/sessionCookie";
 
 export async function middleware(request: NextRequest) {
   if (isHiddenRoute(request.nextUrl.pathname)) {
@@ -23,11 +25,34 @@ export async function middleware(request: NextRequest) {
   // refused section. Dashboard pages are per-user, so the request header
   // deliberately bypasses vinext's shared page cache.
   const wantsRequestPath = /^\/dashboard(\/|$)/.test(request.nextUrl.pathname);
-  if (wantsRequestPath) {
-    request.headers.set(
-      "x-request-path",
-      request.nextUrl.pathname + request.nextUrl.search,
+  const requestPath = request.nextUrl.pathname + request.nextUrl.search;
+
+  // A visitor with no session cookie goes to sign-in here, with a real 307.
+  // The dashboard layout's `requireDashboard()` redirect runs inside the site
+  // layout's page <Suspense>, after the chrome has flushed, so vinext can only
+  // send it as a 200 with a meta refresh. That fallback still covers a cookie
+  // that turns out to hold no valid session. Route handlers under /dashboard
+  // and server actions (POSTs to a page) answer signed-out callers themselves;
+  // a 307 would replay an action's POST against /auth.
+  if (
+    wantsRequestPath &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    !hasSessionCookie(request) &&
+    !isDashboardApiRoute(request.nextUrl.pathname)
+  ) {
+    const response = NextResponse.redirect(
+      new URL(
+        `/auth?callbackPath=${encodeURIComponent(requestPath)}`,
+        request.url,
+      ),
+      307,
     );
+    applySecurityHeaders(response.headers, platformSecurityHeaders());
+    return response;
+  }
+
+  if (wantsRequestPath) {
+    request.headers.set("x-request-path", requestPath);
   }
 
   const response = await updateSession(request, {
