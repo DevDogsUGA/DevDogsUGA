@@ -7,7 +7,7 @@ section: infrastructure
 
 # Cloudflare
 
-Everything deploys to Cloudflare Workers: two Next.js apps built by **vinext** `1.0.0-beta.11`. `schedule-builder` is in this repository; `platform` is in the officers' [Backstage](https://github.com/DevDogsUGA/Backstage) repository, and so is every deploy. wrangler is `^4.136.3`. Read this before adding a binding or picking a library that speaks HTTP: the restrictions here are unusual and the failures quiet. [Cloudflare's docs](https://developers.cloudflare.com/workers/) teach Workers; this does not.
+Everything deploys to Cloudflare Workers: two Next.js apps built by **vinext** `1.4.9`. `schedule-builder` is in this repository; `platform` is in the officers' [Backstage](https://github.com/DevDogsUGA/Backstage) repository, and so is every deploy. wrangler is `^4.136.3`. Read this before adding a binding or picking a library that speaks HTTP: the restrictions here are unusual and the failures quiet. [Cloudflare's docs](https://developers.cloudflare.com/workers/) teach Workers; this does not.
 
 ## Building with vinext
 
@@ -35,7 +35,7 @@ A `(site)` page is served from the Workers Cache, shared by every visitor, only 
 - **Middleware leaves the request alone.** vinext skips the shared cache whenever middleware forwards request headers (`NextResponse.next({ request })`). The platform's middleware forwards them only on `/tools` and when a session's tokens rotate.
 - **No CSP nonce at render.** vinext won't cache HTML rendered under a request nonce. Pages render with none, and the Worker entry (`apps/platform/cloudflare/nonce.ts` in Backstage) stamps a fresh one onto every `<script>` of every HTML response with `HTMLRewriter`, cache hits included, and sends the matching policy. That trusts every script in the HTML, so the docs compiler fails the build on a `<script>`, an `on*` attribute or a `javascript:` URL in a page.
 
-`wrangler dev` doesn't emulate the Workers Cache, so a local preview renders every request and never shows `X-Vinext-Cache`; check that header on staging. Entries are keyed by the deployment's version, so a deploy starts from an empty cache. `@vinext/cloudflare` is patched (see `pnpm-workspace.yaml`) because its cached stage followed redirects inside the Worker, which turned every redirecting page into a 500 once pages started using it.
+`wrangler dev` doesn't emulate the Workers Cache, so a local preview renders every request and never shows `X-Vinext-Cache`; check that header on staging. Entries are keyed by the deployment's version, so a deploy starts from an empty cache. `@vinext/cloudflare` 1.2.0 and later returns redirects from the cached stage instead of following them inside the Worker. Before that release a redirecting page became a 500, so keep the adapter at 1.2.0 or later.
 
 `schedule-builder` also binds `HYPERDRIVE`, pooling connections to Supabase's direct database endpoint so request-scoped Drizzle clients don't exhaust Postgres — shared with the platform Worker's own Hyperdrive config per tier, since both point at the same Supabase project.
 

@@ -49,8 +49,8 @@ overrides:
 catalog:
   # --- Framework / runtime ---
   next: 16.4.1
-  react: ^19.3.0
-  react-dom: ^19.3.0
+  react: ^19.3.1
+  react-dom: ^19.3.1
 
   # --- CLI ---
   # Exact, not a range: 1.8.x changed @clack/core's inferred return types
@@ -283,9 +283,8 @@ dlxCacheMaxAge: 0
 patchedDependencies:
   # Why each patch exists and when to drop it: patches/patches.json (audited by
   # CI's `toolchain` job). The patches are keyed to exact versions, so
-  # apps/platform pins react and react-dom to 19.3.0; drop the pins together
+  # apps/platform pins react and react-dom to 19.3.1; drop the pins together
   # with the react patches.
-  '@vinext/cloudflare@1.0.1': patches/@vinext__cloudflare@1.0.1.patch
-  react-dom@19.3.0: patches/react-dom@19.3.0.patch
-  react-server-dom-webpack@19.3.0: patches/react-server-dom-webpack@19.3.0.patch
-  react@19.3.0: patches/react@19.3.0.patch
+  react-dom@19.3.1: patches/react-dom@19.3.1.patch
+  react-server-dom-webpack@19.3.1: patches/react-server-dom-webpack@19.3.1.patch
+  react@19.3.1: patches/react@19.3.1.patch

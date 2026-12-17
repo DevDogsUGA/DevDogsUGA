@@ -40,11 +40,13 @@ describe("permanent dashboard redirects", async () => {
       redirects,
       requestContextFromRequest(request),
     );
-    expect(result).toEqual({ destination: to, permanent: true });
+    // vinext 1.4 resolves `permanent: true` to its status code.
+    expect(result).toMatchObject({ destination: to, statusCode: 308 });
     expect(
       preserveRedirectDestinationQuery(
         result!.destination,
         new URL(request.url).search,
+        result!.destinationQuery,
       ),
     ).toBe(`${to}?x=1&x=2&return=%2Fevents`);
   });
